@@ -7,8 +7,7 @@
         android:maxSdkVersion="32" />
 
     <application
-        android:allowBackup="true"
-        android:icon="android:drawable/ic_menu_camera"
+        android:allowBackup="true 
         android:label="ENHANCE QUALITY 2.5"
         android:largeHeap="true"
         android:supportsRtl="true"

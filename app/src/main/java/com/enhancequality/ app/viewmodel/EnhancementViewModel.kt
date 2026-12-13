@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.enhancequality.app.VideoEnhanceRepository
 import com.enhancequality.app.ai.RealEsrganEngine
 import com.enhancequality.app.analysis.VideoAnalyzer
 import com.enhancequality.app.media.MediaCapabilityChecker
@@ -29,6 +30,7 @@ class EnhancementViewModel(application: Application) : AndroidViewModel(applicat
     private val videoAnalyzer = VideoAnalyzer(application)
     private val aiEngine = RealEsrganEngine(application)
     private val processorEngine = VideoProcessorEngine(application, aiEngine)
+    private val enhanceRepository = VideoEnhanceRepository(application)
 
     private val _uiState = MutableStateFlow(EnhancementUiState())
     val uiState: StateFlow<EnhancementUiState> = _uiState.asStateFlow()
@@ -186,45 +188,34 @@ class EnhancementViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update {
                 it.copy(
                     isProcessing = true,
-                    progress = 0.02f,
+                    progress = 0.2f,
                     lastExportedPath = null,
-                    statusMessage = "Iniciando processamento do vídeo..."
+                    statusMessage = "Enviando vídeo para processamento e salvando na galeria..."
                 )
             }
 
-            try {
-                val savedPath = processorEngine.exportEnhancedVideo(
-                    sourceUri = video.uri,
-                    metadata = video,
-                    settings = current.manualSettings,
-                    exportConfig = current.exportConfig,
-                    modelOption = current.selectedModel,
-                    onProgress = { prog, msg ->
-                        _uiState.update {
-                            it.copy(
-                                progress = prog.coerceIn(0f, 1f),
-                                statusMessage = msg
-                            )
-                        }
+            val result = enhanceRepository.enhanceAndSaveToGallery(sourceUri = video.uri)
+            result.fold(
+                onSuccess = { savedUri ->
+                    _uiState.update {
+                        it.copy(
+                            isProcessing = false,
+                            progress = 1f,
+                            lastExportedPath = savedUri.toString(),
+                            statusMessage = "Salvo na galeria: $savedUri"
+                        )
                     }
-                )
-                _uiState.update {
-                    it.copy(
-                        isProcessing = false,
-                        progress = 1f,
-                        lastExportedPath = savedPath,
-                        statusMessage = "Salvo em: $savedPath"
-                    )
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isProcessing = false,
+                            progress = 0f,
+                            statusMessage = "Falha na exportação: ${error.message ?: "erro inesperado"}"
+                        )
+                    }
                 }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isProcessing = false,
-                        progress = 0f,
-                        statusMessage = "Falha na exportação: ${e.message ?: "erro inesperado"}"
-                    )
-                }
-            }
+            )
         }
     }
 
@@ -233,3 +224,4 @@ class EnhancementViewModel(application: Application) : AndroidViewModel(applicat
         aiEngine.close()
     }
 }
+
